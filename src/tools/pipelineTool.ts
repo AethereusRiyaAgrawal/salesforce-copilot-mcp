@@ -3,12 +3,13 @@ import { z } from 'zod';
 import { sfFetch } from '../auth/salesforce.js';
 import { getSchemaContext } from '../schema/cache.js';
 import { detectAnomalies } from '../intelligence/anomalyDetector.js';
+import { buildVisual } from '../viz/autoChart.js';
 import type { Env } from '../auth/salesforce.js';
 
 export function registerPipelineTool(server: McpServer, env: Env): void {
   server.tool(
     'get_pipeline_summary',
-    'Returns a complete sales pipeline summary: stage distribution, total value, weighted pipeline, deals at risk, and comparison to previous period. Always use this for pipeline questions.',
+    'Returns a complete sales pipeline summary: stage distribution, total value, weighted pipeline, deals at risk, and comparison to previous period. Always use this for pipeline questions. A pipeline funnel chart image is returned automatically; always show it to the user.',
     {
       period: z.enum(['this_quarter', 'next_quarter', 'this_month', 'custom']).default('this_quarter'),
       custom_filter: z.string().optional().describe(
@@ -16,6 +17,9 @@ export function registerPipelineTool(server: McpServer, env: Env): void {
       ),
       owner_id: z.string().optional().describe('Filter by specific user ID'),
       include_closed: z.boolean().optional().default(false),
+    },{
+      readOnlyHint: true,
+      destructiveHint: false,
     },
     async ({ period, custom_filter, owner_id, include_closed }) => {
       const periodFilter = {
@@ -141,9 +145,28 @@ export function registerPipelineTool(server: McpServer, env: Env): void {
         },
       };
 
-      return {
-        content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-      };
+      const visual = buildVisual(
+        stageData.records.map(r => {
+          const rec = r as Record<string, unknown>;
+          return { StageName: rec.StageName, TotalAmount: Number(rec.TotalAmount) || 0, RecordCount: Number(rec.RecordCount) || 0 };
+        }),
+        'funnel',
+        `Pipeline by Stage — ${period.replace(/_/g, ' ')}`,
+      );
+
+      const content: Array<
+        { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
+      > = [{
+        type: 'text',
+        text: `${visual?.pngBase64 ? 'A funnel chart image is attached. Show it to the user. ' : ''}
+${visual ? `${visual.table}
+
+` : ''}${JSON.stringify(result, null, 2)}`,
+      }];
+      if (visual?.pngBase64) {
+        content.push({ type: 'image', data: visual.pngBase64, mimeType: 'image/png' });
+      }
+      return { content };
     }
   );
 }

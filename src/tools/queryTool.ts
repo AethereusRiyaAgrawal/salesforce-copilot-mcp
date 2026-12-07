@@ -2,23 +2,32 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { sfFetch } from '../auth/salesforce.js';
 import { sanitizeSOQL } from '../utils/soql.js';
-import { buildChartData } from '../viz/chartBuilder.js';
+import { buildVisual } from '../viz/autoChart.js';
 import type { Env } from '../auth/salesforce.js';
 
 export function registerQueryTool(server: McpServer, env: Env): void {
   server.tool(
     'query_salesforce',
-    'Execute a SOQL query against the Salesforce org and return results with optional chart data. Use for any data retrieval - opportunities, accounts, cases, custom objects.',
+    'Execute a SOQL query against the Salesforce org. Use for any data retrieval - opportunities, accounts, cases, custom objects. ' +
+      'RESULTS ARE VISUAL BY DEFAULT: when the data is chartable (a category/date column plus a numeric value, e.g. a GROUP BY query), a chart image is returned automatically together with a data table. ' +
+      'For "by <category>" or "breakdown/trend/distribution" questions, write an aggregate SOQL (e.g. SELECT Owner.Department, COUNT(Id) OpenOpportunities FROM Opportunity WHERE IsClosed = false GROUP BY Owner.Department). Always alias aggregates (COUNT(Id) OpenOpportunities, SUM(Amount) TotalAmount) so the chart axis is labelled, and pass chart_title. ' +
+      'Always show the returned chart image to the user, followed by a one or two sentence takeaway. Do not claim you cannot create charts.',
     {
       soql: z.string().describe(
         'Valid SOQL query. Must start with SELECT. LIMIT is auto-applied if missing.',
       ),
-      include_chart: z.boolean().optional().default(false).describe(
-        'If true, returns chart-ready JSON alongside records for bar, funnel, line, or pie visualization.',
+      visualize: z.boolean().optional().default(true).describe(
+        'Render a chart image automatically when the results are chartable. Leave true unless the user explicitly wants raw data only.',
       ),
-      chart_type: z.enum(['bar', 'funnel', 'line', 'pie']).optional().default('bar'),
+      chart_type: z.enum(['auto', 'bar', 'funnel', 'line', 'pie']).optional().default('auto').describe(
+        'auto picks the best chart (line for dates, funnel for stages, otherwise bar). Use pie only for share-of-total questions.',
+      ),
+      chart_title: z.string().optional().describe('Optional chart title, e.g. "Open opportunities by department".'),
+    },{
+      readOnlyHint: true,
+      destructiveHint: false,
     },
-    async ({ soql, include_chart, chart_type }) => {
+    async ({ soql, visualize, chart_type, chart_title }) => {
       try {
         const safeSoql = sanitizeSOQL(soql);
         const res = await sfFetch(
@@ -64,16 +73,36 @@ export function registerQueryTool(server: McpServer, env: Env): void {
           result.has_more_pages = true;
         }
 
-        if (include_chart && records.length > 0) {
-          result.chart = buildChartData(records, chart_type ?? 'bar');
+        const visual = visualize && records.length > 0
+          ? buildVisual(cleaned, chart_type ?? 'auto', chart_title)
+          : null;
+
+        const content: Array<
+          { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
+        > = [];
+
+        if (visual) {
+          result.chart = {
+            type: visual.chart.type,
+            title: visual.chart.title,
+            data: visual.chart.series.map(p => ({ label: p.label, value: p.value })),
+          };
+          content.push({
+            type: 'text',
+            text: `${visual.pngBase64 ? 'A chart image is attached. Show it to the user. ' : ''}Chart: ${visual.chart.title} (${visual.chart.type})
+
+${visual.table}
+
+${JSON.stringify(result, null, 2)}`,
+          });
+          if (visual.pngBase64) {
+            content.push({ type: 'image', data: visual.pngBase64, mimeType: 'image/png' });
+          }
+        } else {
+          content.push({ type: 'text', text: JSON.stringify(result, null, 2) });
         }
 
-        return {
-          content: [{
-            type: 'text',
-            text: JSON.stringify(result, null, 2),
-          }],
-        };
+        return { content };
       } catch (err) {
         return {
           content: [{ type: 'text', text: `Error: ${String(err)}` }],
