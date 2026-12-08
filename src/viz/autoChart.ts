@@ -31,6 +31,29 @@ function pretty(k: string): string {
   return k.replace(/__c$/, '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
 }
 
+const PERIOD_KEY = /(^|[._])(calendar_?)?(year|month|quarter|week|day_?in_?month|fiscal_?(year|quarter))/i;
+
+/**
+ * SOQL date functions (CALENDAR_MONTH, CALENDAR_YEAR ...) return plain numbers. Turn them into a text label column
+ * (e.g. "2026-12", "2026 Q4") so they become the chart axis instead of being mistaken for the measure.
+ */
+function addPeriodLabel(rows: Row[]): { rows: Row[]; periodKeys: string[] } {
+  const keys = Object.keys(rows[0] ?? {});
+  const find = (re: RegExp) => keys.find(k => re.test(k) && rows.every(r => isNum(r[k])));
+  const y = find(/year/i), m = find(/month/i), q = find(/quarter/i);
+  const periodKeys = [y, m, q].filter((k): k is string => !!k);
+  if (periodKeys.length === 0 || !keys.some(k => PERIOD_KEY.test(k))) return { rows, periodKeys: [] };
+  const label = (r: Row): string => {
+    const yy = y ? String(r[y]) : '';
+    if (m) return `${yy ? yy + '-' : ''}${String(r[m]).padStart(2, '0')}`;
+    if (q) return `${yy ? yy + ' ' : ''}Q${r[q]}`;
+    return yy;
+  };
+  const name = m ? 'Month' : q ? 'Quarter' : 'Year';
+  if (periodKeys.length === 1 && !m && !q) return { rows, periodKeys: [] }; // a lone year stays numeric
+  return { rows: rows.map(r => ({ [name]: label(r), ...r })), periodKeys };
+}
+
 function pickValueKey(keys: string[], rows: Row[]): string | undefined {
   const numeric = keys.filter(k => !isIdLike(k) && rows.some(r => isNum(r[k])));
   if (numeric.length === 0) return undefined;
@@ -47,14 +70,15 @@ export function autoChart(
   requested: ChartType | 'auto' = 'auto',
   titleHint?: string,
 ): ChartData | null {
-  const rows = records.map(flattenRecord);
-  if (rows.length === 0) return null;
+  const flat = records.map(flattenRecord);
+  if (flat.length === 0) return null;
+  const { rows, periodKeys } = addPeriodLabel(flat);
 
   const keys = Object.keys(rows[0]);
-  const valueKey = pickValueKey(keys, rows);
+  const valueKey = pickValueKey(keys.filter(k => !periodKeys.includes(k)), rows);
   if (!valueKey) return null;
 
-  const labelKeys = keys.filter(k => k !== valueKey && !isIdLike(k) && !rows.every(r => isNum(r[k])));
+  const labelKeys = keys.filter(k => k !== valueKey && !periodKeys.includes(k) && !isIdLike(k) && !rows.every(r => isNum(r[k])));
   const labelKey = labelKeys.find(k => /name|stage|department|type|status|source|region|industry|month|date|quarter|year/i.test(k))
     ?? labelKeys[0];
   if (!labelKey) return null;

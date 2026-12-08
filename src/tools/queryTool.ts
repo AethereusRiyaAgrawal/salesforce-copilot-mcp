@@ -10,12 +10,9 @@ import type { Env } from '../auth/salesforce.js';
 export function registerQueryTool(server: McpServer, env: Env): void {
   const tool = server.tool(
     'query_salesforce',
-    'Execute a SOQL query against the Salesforce org. Use for any data retrieval - opportunities, accounts, cases, custom objects. ' +
-      'CHARTS ARE AUTOMATIC: you never need to be asked for a chart. Whenever the user asks for a breakdown, comparison, ranking, trend, distribution, totals or "<records> by <category>", write an AGGREGATE SOQL (GROUP BY) so a chart is produced, alias aggregates (COUNT(Id) RecordCount, SUM(Amount) TotalAmount) and pass chart_title. ' +
-      'Pattern: SELECT <CategoryField>, SUM(<NumericField>) Total FROM <Object> WHERE <filters> GROUP BY <CategoryField> ORDER BY SUM(<NumericField>) DESC. ' +
-      'Never guess field names: if the wording of the user (e.g. "department", "region", "segment") is not clearly a standard field, call find_fields first and use the field it resolves to; never substitute record-owner attributes for the thing the user asked about. ' +
-      'Match record names with LIKE (or follow ParentId hierarchies) because users give partial names. ' +
-      'WHEN THE RESULT CONTAINS A CHART: it is shown automatically in the chat as a widget above your reply, so just give a short takeaway with the key numbers and do not mention links. Do NOT draw ASCII/text charts and do NOT replace the chart with only a table. Do not claim you cannot create charts.',
+    'Run a SOQL query on the Salesforce org (any object). Charts are automatic: for breakdowns, rankings, trends, totals or "<records> by <category>", write an aggregate SOQL with aliased aggregates, e.g. SELECT <CategoryField>, SUM(<NumericField>) Total FROM <Object> WHERE <filters> GROUP BY <CategoryField> ORDER BY SUM(<NumericField>) DESC, and pass chart_title. ' +
+      'The chart appears in the chat as a widget above your reply, so reply with a short takeaway citing key numbers and name the field you summed; no ASCII charts, never say you cannot chart. ' +
+      'If the wording of the user (department, region, segment...) is not clearly a standard field, call find_fields first; never invent fields. Match names with LIKE %term% (or ParentId hierarchy) because users give partial names. Run a fresh query for every new question (never reuse earlier results); alias date buckets, e.g. CALENDAR_MONTH(CloseDate) CloseMonth.',
     {
       soql: z.string().describe(
         'Valid SOQL query. Must start with SELECT. LIMIT is auto-applied if missing.',
@@ -82,21 +79,24 @@ export function registerQueryTool(server: McpServer, env: Env): void {
           : null;
 
         let content: ContentBlock[];
-        let structuredContent: Record<string, unknown> | undefined;
+        let presented: ReturnType<typeof presentVisual> | null = null;
         if (visual) {
           result.chart = {
             type: visual.chart.type,
             title: visual.chart.title,
             data: visual.chart.series.map(p => ({ label: p.label, value: p.value })),
           };
-          const presented = presentVisual(visual, env, JSON.stringify(result, null, 2));
+          // The table already carries the charted data; leaving raw records out keeps results small for multi-turn chats.
+          const { records: _omit, ...slim } = result;
+          presented = presentVisual(visual, env, JSON.stringify(slim, null, 2));
           content = presented.content;
-          structuredContent = presented.structuredContent;
         } else {
           content = [{ type: 'text', text: JSON.stringify(result, null, 2) }];
         }
 
-        return structuredContent ? { content, structuredContent } : { content };
+        const out = presented ? { content, structuredContent: presented.structuredContent, _meta: presented._meta } : { content };
+        console.log(`[query_salesforce] rows=${records.length} chart=${visual ? visual.chart.type : 'none'} bytes=${JSON.stringify(out).length}`);
+        return out;
       } catch (err) {
         return {
           content: [{ type: 'text', text: `Error: ${String(err)}` }],
