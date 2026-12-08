@@ -17,9 +17,6 @@ export function registerQueryTool(server: McpServer, env: Env): void {
       soql: z.string().describe(
         'Valid SOQL query. Must start with SELECT. LIMIT is auto-applied if missing.',
       ),
-      visualize: z.boolean().optional().default(true).describe(
-        'Render a chart image automatically when the results are chartable. Leave true unless the user explicitly wants raw data only.',
-      ),
       chart_type: z.enum(['auto', 'bar', 'funnel', 'line', 'pie']).optional().default('auto').describe(
         'auto picks the best chart (line for dates, funnel for stages, otherwise bar). Use pie only for share-of-total questions.',
       ),
@@ -28,7 +25,8 @@ export function registerQueryTool(server: McpServer, env: Env): void {
       readOnlyHint: true,
       destructiveHint: false,
     },
-    async ({ soql, visualize, chart_type, chart_title }) => {
+    async ({ soql, chart_type, chart_title }) => {
+      const visualize = true; // charts are always attempted; chartable results are never shown as tables only
       try {
         const safeSoql = sanitizeSOQL(soql);
         const res = await sfFetch(
