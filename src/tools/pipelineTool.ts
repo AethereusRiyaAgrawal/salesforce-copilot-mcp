@@ -5,12 +5,13 @@ import { getSchemaContext } from '../schema/cache.js';
 import { detectAnomalies } from '../intelligence/anomalyDetector.js';
 import { buildVisual } from '../viz/autoChart.js';
 import { presentVisual, type ContentBlock } from '../viz/present.js';
+import { CHART_TOOL_META } from '../viz/chartApp.js';
 import type { Env } from '../auth/salesforce.js';
 
 export function registerPipelineTool(server: McpServer, env: Env): void {
-  server.tool(
+  const tool = server.tool(
     'get_pipeline_summary',
-    'Returns a complete sales pipeline summary: stage distribution, total value, weighted pipeline, deals at risk, and comparison to previous period. Always use this for pipeline questions. A pipeline funnel chart is returned automatically (as a hosted image link and attachment); always show it to the user without being asked, and never draw ASCII charts.',
+    'Returns a complete sales pipeline summary: stage distribution, total value, weighted pipeline, deals at risk, and comparison to previous period. Always use this for pipeline questions. A pipeline funnel chart is displayed automatically in the chat as a widget; never draw ASCII charts and do not mention chart links.',
     {
       period: z.enum(['this_quarter', 'next_quarter', 'this_month', 'custom']).default('this_quarter'),
       custom_filter: z.string().optional().describe(
@@ -156,10 +157,10 @@ export function registerPipelineTool(server: McpServer, env: Env): void {
       );
 
       const json = JSON.stringify(result, null, 2);
-      const content: ContentBlock[] = visual
-        ? presentVisual(visual, env, json)
-        : [{ type: 'text', text: json }];
-      return { content };
+      const presented = visual ? presentVisual(visual, env, json) : null;
+      const content: ContentBlock[] = presented ? presented.content : [{ type: 'text', text: json }];
+      return presented ? { content, structuredContent: presented.structuredContent } : { content };
     }
   );
+  tool._meta = CHART_TOOL_META;
 }

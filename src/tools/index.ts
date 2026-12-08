@@ -7,6 +7,7 @@ import { registerActivityTool } from './activityTool.js';
 import { registerAnomalyTool } from './anomalyTool.js';
 import { registerSchemaTool } from './schemaTool.js';
 import { registerFindFieldsTool } from './findFieldsTool.js';
+import { registerChartApp } from '../viz/chartApp.js';
 
 export function registerAllTools(server: McpServer, env: Env): void {
   registerQueryTool(server, env);
@@ -16,4 +17,5 @@ export function registerAllTools(server: McpServer, env: Env): void {
   registerAnomalyTool(server, env);
   registerSchemaTool(server, env);
   registerFindFieldsTool(server, env);
+  registerChartApp(server);
 }

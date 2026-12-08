@@ -4,17 +4,18 @@ import { sfFetch } from '../auth/salesforce.js';
 import { sanitizeSOQL } from '../utils/soql.js';
 import { buildVisual } from '../viz/autoChart.js';
 import { presentVisual, type ContentBlock } from '../viz/present.js';
+import { CHART_TOOL_META } from '../viz/chartApp.js';
 import type { Env } from '../auth/salesforce.js';
 
 export function registerQueryTool(server: McpServer, env: Env): void {
-  server.tool(
+  const tool = server.tool(
     'query_salesforce',
     'Execute a SOQL query against the Salesforce org. Use for any data retrieval - opportunities, accounts, cases, custom objects. ' +
       'CHARTS ARE AUTOMATIC: you never need to be asked for a chart. Whenever the user asks for a breakdown, comparison, ranking, trend, distribution, totals or "<records> by <category>", write an AGGREGATE SOQL (GROUP BY) so a chart is produced, alias aggregates (COUNT(Id) RecordCount, SUM(Amount) TotalAmount) and pass chart_title. ' +
       'Pattern: SELECT <CategoryField>, SUM(<NumericField>) Total FROM <Object> WHERE <filters> GROUP BY <CategoryField> ORDER BY SUM(<NumericField>) DESC. ' +
       'Never guess field names: if the wording of the user (e.g. "department", "region", "segment") is not clearly a standard field, call find_fields first and use the field it resolves to; never substitute record-owner attributes for the thing the user asked about. ' +
       'Match record names with LIKE (or follow ParentId hierarchies) because users give partial names. ' +
-      'WHEN THE RESULT CONTAINS A CHART LINK: put it first in your reply exactly as returned, then a short takeaway with the key numbers. Do NOT draw ASCII/text charts and do NOT replace the chart with only a table. Do not claim you cannot create charts.',
+      'WHEN THE RESULT CONTAINS A CHART: it is shown automatically in the chat as a widget above your reply, so just give a short takeaway with the key numbers and do not mention links. Do NOT draw ASCII/text charts and do NOT replace the chart with only a table. Do not claim you cannot create charts.',
     {
       soql: z.string().describe(
         'Valid SOQL query. Must start with SELECT. LIMIT is auto-applied if missing.',
@@ -81,18 +82,21 @@ export function registerQueryTool(server: McpServer, env: Env): void {
           : null;
 
         let content: ContentBlock[];
+        let structuredContent: Record<string, unknown> | undefined;
         if (visual) {
           result.chart = {
             type: visual.chart.type,
             title: visual.chart.title,
             data: visual.chart.series.map(p => ({ label: p.label, value: p.value })),
           };
-          content = presentVisual(visual, env, JSON.stringify(result, null, 2));
+          const presented = presentVisual(visual, env, JSON.stringify(result, null, 2));
+          content = presented.content;
+          structuredContent = presented.structuredContent;
         } else {
           content = [{ type: 'text', text: JSON.stringify(result, null, 2) }];
         }
 
-        return { content };
+        return structuredContent ? { content, structuredContent } : { content };
       } catch (err) {
         return {
           content: [{ type: 'text', text: `Error: ${String(err)}` }],
@@ -101,4 +105,5 @@ export function registerQueryTool(server: McpServer, env: Env): void {
       }
     },
   );
+  tool._meta = CHART_TOOL_META;
 }
