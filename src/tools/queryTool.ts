@@ -10,12 +10,11 @@ export function registerQueryTool(server: McpServer, env: Env): void {
   server.tool(
     'query_salesforce',
     'Execute a SOQL query against the Salesforce org. Use for any data retrieval - opportunities, accounts, cases, custom objects. ' +
-      'CHARTS ARE AUTOMATIC: you never need to be asked for a chart. Whenever the user asks for a breakdown, comparison, ranking, trend, distribution, "by <something>", totals or "show me <records> by <category>", write an AGGREGATE SOQL (GROUP BY) so a chart is produced automatically, and always alias aggregates (COUNT(Id) OpenOpportunities, SUM(Amount) TotalAmount) and pass chart_title. ' +
-      'ORG TERMINOLOGY: "department" means the custom picklist Department__c on Opportunity and Account (Beauty, Food & Beverage, Chemical, Paint & Coatings, Pharma & Nutraceutical, Lawn & Garden, Petroleum & Oil, Contract Filling, Automotive, Pet Care, Battery & Electronics). It is NOT Owner.Department or the current user department. ' +
-      'Examples: open pipeline by department -> SELECT Department__c, SUM(Amount) TotalAmount FROM Opportunity WHERE IsClosed = false AND Department__c != null GROUP BY Department__c ORDER BY SUM(Amount) DESC. ' +
-      'Customers by department and spend -> SELECT Department__c, SUM(Est_Annual_Packaging_Spend__c) TotalSpend FROM Account WHERE Department__c != null GROUP BY Department__c ORDER BY SUM(Est_Annual_Packaging_Spend__c) DESC. ' +
-      'Other useful opportunity fields: Packaging_Material__c, Product_Format__c, Novvia_Brand__c, Compliance_Requirement__c, Sustainability_Preference__c, Annual_Volume_Units__c. ' +
-      'WHEN THE RESULT CONTAINS A CHART: start your reply with the markdown image exactly as returned, then give a short takeaway (1-3 sentences) with the key numbers. Do NOT draw ASCII/text/code-block charts and do NOT replace the chart with a table. Do not claim you cannot create charts.',
+      'CHARTS ARE AUTOMATIC: you never need to be asked for a chart. Whenever the user asks for a breakdown, comparison, ranking, trend, distribution, totals or "<records> by <category>", write an AGGREGATE SOQL (GROUP BY) so a chart is produced, alias aggregates (COUNT(Id) RecordCount, SUM(Amount) TotalAmount) and pass chart_title. ' +
+      'Pattern: SELECT <CategoryField>, SUM(<NumericField>) Total FROM <Object> WHERE <filters> GROUP BY <CategoryField> ORDER BY SUM(<NumericField>) DESC. ' +
+      'Never guess field names: if the wording of the user (e.g. "department", "region", "segment") is not clearly a standard field, call find_fields first and use the field it resolves to; never substitute record-owner attributes for the thing the user asked about. ' +
+      'Match record names with LIKE (or follow ParentId hierarchies) because users give partial names. ' +
+      'WHEN THE RESULT CONTAINS A CHART LINK: put it first in your reply exactly as returned, then a short takeaway with the key numbers. Do NOT draw ASCII/text charts and do NOT replace the chart with only a table. Do not claim you cannot create charts.',
     {
       soql: z.string().describe(
         'Valid SOQL query. Must start with SELECT. LIMIT is auto-applied if missing.',

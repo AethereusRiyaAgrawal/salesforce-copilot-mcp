@@ -1,4 +1,6 @@
-import { getChart } from './viz/chartStore.js';
+import { getChartEntry } from './viz/chartStore.js';
+import { renderChartPage } from './viz/chartPage.js';
+import { getOrCrawlSchema, buildFieldCatalog } from './schema/catalog.js';
 import express, { Request, Response } from 'express';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAllTools } from './tools/index.js';
@@ -122,18 +124,31 @@ interface AuthedRequest extends Request {
   principalKey: string;
 }
 
-const SERVER_INSTRUCTIONS = [
-  'You are connected to a live Salesforce org used for packaging-distribution sales analytics.',
-  'VISUALS ARE AUTOMATIC: for any breakdown, comparison, ranking, trend, distribution or "by <category>" question, call query_salesforce with an aggregate (GROUP BY) SOQL, or get_pipeline_summary for pipeline questions. The tool returns a chart; show it first (markdown image exactly as returned) and follow with a short takeaway. Never wait for the user to ask for a chart and never draw ASCII/text charts or replace the chart with a plain table.',
-  '"Department" means the custom picklist Department__c on Opportunity and Account (Beauty, Food & Beverage, Chemical, Paint & Coatings, Pharma & Nutraceutical, Lawn & Garden, Petroleum & Oil, Contract Filling, Automotive, Pet Care, Battery & Electronics) - not Owner.Department.',
-  'Use business labels when talking to the user; use API names in SOQL. Amounts are USD.',
-].join(String.fromCharCode(10));
+const NL = String.fromCharCode(10);
+
+const BASE_INSTRUCTIONS = [
+  'You are connected to a live Salesforce org through this connector. Everything about the org (objects, fields, picklist values) must come from the schema, never from assumptions.',
+  'FIELD RESOLUTION: when the user uses a word that is not clearly a standard field (for example "department", "division", "region", "segment", "product line"), call find_fields with their wording BEFORE writing SOQL. Map it to the real field it matches in meaning (label, API name, help text or picklist values), tell the user which field you used, and if nothing plausible exists say so and offer the closest candidates. Never invent field names and never silently substitute a different field (for example attributes of the record owner) for what the user asked about.',
+  'RECORD NAMES: users give short or partial names. Match names with LIKE %term% (or follow the hierarchy through ParentId) rather than exact equality, and report any name that matched nothing instead of treating it as having no data.',
+  'VISUALS ARE AUTOMATIC: for any breakdown, comparison, ranking, trend, distribution or "by <category>" question, call query_salesforce with an aggregate (GROUP BY) SOQL, or get_pipeline_summary for pipeline questions. The tool returns a chart link: put it first in your reply exactly as returned, then the data and a short takeaway. Never wait to be asked for a chart, never draw ASCII/text charts, and never replace the chart with only a table.',
+  'Use business labels when talking to the user and API names in SOQL.',
+].join(NL);
+
+/** Static rules plus a catalog of this org custom fields, generated from the live schema (nothing org-specific is hard-coded). */
+async function buildInstructions(reqEnv: Env): Promise<string> {
+  try {
+    const catalog = buildFieldCatalog(await getOrCrawlSchema(reqEnv, 8000), 5000);
+    return catalog ? `${BASE_INSTRUCTIONS}${NL}${NL}ORG FIELD CATALOG (label (API) type [picklist values]):${NL}${catalog}` : BASE_INSTRUCTIONS;
+  } catch {
+    return BASE_INSTRUCTIONS;
+  }
+}
 
 async function processMcpRequest(body: unknown, reqEnv: Env): Promise<unknown> {
   const transport = new StatelessTransport();
   const server = new McpServer(
     { name: 'salesforce-mcp', version: '1.0.0' },
-    { instructions: SERVER_INSTRUCTIONS },
+    { instructions: await buildInstructions(reqEnv) },
   );
   registerAllTools(server, reqEnv);
   await server.connect(transport);
@@ -231,15 +246,26 @@ app.use((_req, res, next) => {
   next();
 });
 
-// Public, unguessable, short-lived chart images (so chat clients can render them from a URL).
+// Public, unguessable, short-lived charts: /charts/<id> (HTML page) and /charts/<id>.png (image).
 app.get('/charts/:file', (req: Request, res: Response) => {
-  const id = req.params.file.replace(/\.png$/i, '');
-  const png = /^[a-f0-9]{32}$/.test(id) ? getChart(id) : null;
-  if (!png) {
+  const file = req.params.file;
+  const isPng = /\.png$/i.test(file);
+  const id = file.replace(/\.png$/i, '');
+  const entry = /^[a-f0-9]{32}$/.test(id) ? getChartEntry(id) : null;
+  if (!entry) {
     res.status(404).send('Chart expired or not found');
     return;
   }
-  res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600' }).send(png);
+  if (isPng) {
+    if (!entry.png) {
+      res.status(404).send('Image not available');
+      return;
+    }
+    res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600' }).send(entry.png);
+    return;
+  }
+  const pngUrl = entry.png ? `${getBase(req)}/charts/${id}.png` : null;
+  res.set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).send(renderChartPage(entry.chart, pngUrl));
 });
 
 app.get('/health', (_req, res) => {

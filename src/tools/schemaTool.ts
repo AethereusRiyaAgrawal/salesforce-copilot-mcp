@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { crawlFullOrg } from '../schema/crawler.js';
 import { getFullSchemaContext } from '../schema/cache.js';
+import { getOrCrawlSchema } from '../schema/catalog.js';
 import { buildSchemaPrompt } from '../intelligence/promptBuilder.js';
 import type { Env } from '../auth/salesforce.js';
 
@@ -17,12 +18,17 @@ export function registerSchemaTool(server: McpServer, env: Env): void {
         'prompt = formatted for assistant context injection, json = raw schema data',
       ),
       force_refresh: z.boolean().optional().default(false),
+    },{
+      readOnlyHint: true,
+      destructiveHint: false,
     },
     async ({ objects, format, force_refresh }) => {
       if (force_refresh) {
         await crawlFullOrg(env);
       }
 
+      // Crawl on first use so the schema is never empty just because nobody passed force_refresh.
+      await getOrCrawlSchema(env);
       const schema = await getFullSchemaContext(env, objects);
 
       if (format === 'json') {

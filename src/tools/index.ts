@@ -6,6 +6,7 @@ import { registerPipelineTool } from './pipelineTool.js';
 import { registerActivityTool } from './activityTool.js';
 import { registerAnomalyTool } from './anomalyTool.js';
 import { registerSchemaTool } from './schemaTool.js';
+import { registerFindFieldsTool } from './findFieldsTool.js';
 
 export function registerAllTools(server: McpServer, env: Env): void {
   registerQueryTool(server, env);
@@ -14,4 +15,5 @@ export function registerAllTools(server: McpServer, env: Env): void {
   registerActivityTool(server, env);
   registerAnomalyTool(server, env);
   registerSchemaTool(server, env);
+  registerFindFieldsTool(server, env);
 }

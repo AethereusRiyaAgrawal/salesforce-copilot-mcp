@@ -26,6 +26,10 @@ export function buildSchemaPrompt(schema: Record<string, ObjectSchema>): string 
       if (field.referenceTo.length > 0) {
         line += `\n  Relates to: ${field.referenceTo.join(', ')}`;
       }
+      if (field.helpText) {
+        line += `
+  Help: ${field.helpText}`;
+      }
       if (field.required) {
         line += ' _(required)_';
       }

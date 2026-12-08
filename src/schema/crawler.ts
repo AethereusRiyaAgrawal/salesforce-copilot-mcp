@@ -11,6 +11,7 @@ export interface FieldMeta {
   referenceTo: string[];
   length?: number;
   required: boolean;
+  helpText?: string;
 }
 
 export interface ObjectSchema {
@@ -60,6 +61,7 @@ export async function crawlObject(env: Env, objectName: string): Promise<ObjectS
       picklistValues: Array<{ active: boolean; value: string }>;
       referenceTo: string[];
       length: number;
+      inlineHelpText?: string | null;
     }>;
   };
 
@@ -76,6 +78,7 @@ export async function crawlObject(env: Env, objectName: string): Promise<ObjectS
         : [],
       referenceTo:    f.referenceTo || [],
       length:         f.length,
+      helpText:       f.inlineHelpText || undefined,
     }));
 
   return {
