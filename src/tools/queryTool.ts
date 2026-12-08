@@ -2,7 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { sfFetch } from '../auth/salesforce.js';
 import { sanitizeSOQL } from '../utils/soql.js';
-import { buildVisual } from '../viz/autoChart.js';
+import { buildVisual, flattenRecord } from '../viz/autoChart.js';
 import { presentVisual, type ContentBlock } from '../viz/present.js';
 import { CHART_TOOL_META } from '../viz/chartApp.js';
 import type { Env } from '../auth/salesforce.js';
@@ -96,6 +96,7 @@ export function registerQueryTool(server: McpServer, env: Env): void {
 
         const out = presented ? { content, structuredContent: presented.structuredContent, _meta: presented._meta } : { content };
         console.log(`[query_salesforce] rows=${records.length} chart=${visual ? visual.chart.type : 'none'} bytes=${JSON.stringify(out).length}`);
+        if (!visual) console.log(`[query_salesforce] no chart: visualize=${visualize} cols=${Object.keys(flattenRecord(cleaned[0] ?? {})).join(',')} sample=${JSON.stringify(cleaned[0] ?? {}).slice(0, 300)} soql=${safeSoql.slice(0, 400)}`);
         return out;
       } catch (err) {
         return {

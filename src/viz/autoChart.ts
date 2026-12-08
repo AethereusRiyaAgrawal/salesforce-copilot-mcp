@@ -31,7 +31,7 @@ function pretty(k: string): string {
   return k.replace(/__c$/, '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
 }
 
-const PERIOD_KEY = /(^|[._])(calendar_?)?(year|month|quarter|week|day_?in_?month|fiscal_?(year|quarter))/i;
+const PERIOD_KEY = /(year|month|quarter)/i;
 
 /**
  * SOQL date functions (CALENDAR_MONTH, CALENDAR_YEAR ...) return plain numbers. Turn them into a text label column
