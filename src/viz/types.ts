@@ -10,6 +10,7 @@ export interface ChartSeries {
 
 export interface ChartData {
   type: ChartType;
+  unit?: string;
   title: string;
   labelField: string;
   valueField: string;

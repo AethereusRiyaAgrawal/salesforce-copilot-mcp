@@ -3,15 +3,19 @@ import { z } from 'zod';
 import { sfFetch } from '../auth/salesforce.js';
 import { sanitizeSOQL } from '../utils/soql.js';
 import { buildVisual } from '../viz/autoChart.js';
+import { presentVisual, type ContentBlock } from '../viz/present.js';
 import type { Env } from '../auth/salesforce.js';
 
 export function registerQueryTool(server: McpServer, env: Env): void {
   server.tool(
     'query_salesforce',
     'Execute a SOQL query against the Salesforce org. Use for any data retrieval - opportunities, accounts, cases, custom objects. ' +
-      'RESULTS ARE VISUAL BY DEFAULT: when the data is chartable (a category/date column plus a numeric value, e.g. a GROUP BY query), a chart image is returned automatically together with a data table. ' +
-      'For "by <category>" or "breakdown/trend/distribution" questions, write an aggregate SOQL (e.g. SELECT Owner.Department, COUNT(Id) OpenOpportunities FROM Opportunity WHERE IsClosed = false GROUP BY Owner.Department). Always alias aggregates (COUNT(Id) OpenOpportunities, SUM(Amount) TotalAmount) so the chart axis is labelled, and pass chart_title. ' +
-      'Always show the returned chart image to the user, followed by a one or two sentence takeaway. Do not claim you cannot create charts.',
+      'CHARTS ARE AUTOMATIC: you never need to be asked for a chart. Whenever the user asks for a breakdown, comparison, ranking, trend, distribution, "by <something>", totals or "show me <records> by <category>", write an AGGREGATE SOQL (GROUP BY) so a chart is produced automatically, and always alias aggregates (COUNT(Id) OpenOpportunities, SUM(Amount) TotalAmount) and pass chart_title. ' +
+      'ORG TERMINOLOGY: "department" means the custom picklist Department__c on Opportunity and Account (Beauty, Food & Beverage, Chemical, Paint & Coatings, Pharma & Nutraceutical, Lawn & Garden, Petroleum & Oil, Contract Filling, Automotive, Pet Care, Battery & Electronics). It is NOT Owner.Department or the current user department. ' +
+      'Examples: open pipeline by department -> SELECT Department__c, SUM(Amount) TotalAmount FROM Opportunity WHERE IsClosed = false AND Department__c != null GROUP BY Department__c ORDER BY SUM(Amount) DESC. ' +
+      'Customers by department and spend -> SELECT Department__c, SUM(Est_Annual_Packaging_Spend__c) TotalSpend FROM Account WHERE Department__c != null GROUP BY Department__c ORDER BY SUM(Est_Annual_Packaging_Spend__c) DESC. ' +
+      'Other useful opportunity fields: Packaging_Material__c, Product_Format__c, Novvia_Brand__c, Compliance_Requirement__c, Sustainability_Preference__c, Annual_Volume_Units__c. ' +
+      'WHEN THE RESULT CONTAINS A CHART: start your reply with the markdown image exactly as returned, then give a short takeaway (1-3 sentences) with the key numbers. Do NOT draw ASCII/text/code-block charts and do NOT replace the chart with a table. Do not claim you cannot create charts.',
     {
       soql: z.string().describe(
         'Valid SOQL query. Must start with SELECT. LIMIT is auto-applied if missing.',
@@ -77,29 +81,16 @@ export function registerQueryTool(server: McpServer, env: Env): void {
           ? buildVisual(cleaned, chart_type ?? 'auto', chart_title)
           : null;
 
-        const content: Array<
-          { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
-        > = [];
-
+        let content: ContentBlock[];
         if (visual) {
           result.chart = {
             type: visual.chart.type,
             title: visual.chart.title,
             data: visual.chart.series.map(p => ({ label: p.label, value: p.value })),
           };
-          content.push({
-            type: 'text',
-            text: `${visual.pngBase64 ? 'A chart image is attached. Show it to the user. ' : ''}Chart: ${visual.chart.title} (${visual.chart.type})
-
-${visual.table}
-
-${JSON.stringify(result, null, 2)}`,
-          });
-          if (visual.pngBase64) {
-            content.push({ type: 'image', data: visual.pngBase64, mimeType: 'image/png' });
-          }
+          content = presentVisual(visual, env, JSON.stringify(result, null, 2));
         } else {
-          content.push({ type: 'text', text: JSON.stringify(result, null, 2) });
+          content = [{ type: 'text', text: JSON.stringify(result, null, 2) }];
         }
 
         return { content };

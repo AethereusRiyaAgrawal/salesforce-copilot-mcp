@@ -4,12 +4,13 @@ import { sfFetch } from '../auth/salesforce.js';
 import { getSchemaContext } from '../schema/cache.js';
 import { detectAnomalies } from '../intelligence/anomalyDetector.js';
 import { buildVisual } from '../viz/autoChart.js';
+import { presentVisual, type ContentBlock } from '../viz/present.js';
 import type { Env } from '../auth/salesforce.js';
 
 export function registerPipelineTool(server: McpServer, env: Env): void {
   server.tool(
     'get_pipeline_summary',
-    'Returns a complete sales pipeline summary: stage distribution, total value, weighted pipeline, deals at risk, and comparison to previous period. Always use this for pipeline questions. A pipeline funnel chart image is returned automatically; always show it to the user.',
+    'Returns a complete sales pipeline summary: stage distribution, total value, weighted pipeline, deals at risk, and comparison to previous period. Always use this for pipeline questions. A pipeline funnel chart is returned automatically (as a hosted image link and attachment); always show it to the user without being asked, and never draw ASCII charts.',
     {
       period: z.enum(['this_quarter', 'next_quarter', 'this_month', 'custom']).default('this_quarter'),
       custom_filter: z.string().optional().describe(
@@ -154,18 +155,10 @@ export function registerPipelineTool(server: McpServer, env: Env): void {
         `Pipeline by Stage — ${period.replace(/_/g, ' ')}`,
       );
 
-      const content: Array<
-        { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
-      > = [{
-        type: 'text',
-        text: `${visual?.pngBase64 ? 'A funnel chart image is attached. Show it to the user. ' : ''}
-${visual ? `${visual.table}
-
-` : ''}${JSON.stringify(result, null, 2)}`,
-      }];
-      if (visual?.pngBase64) {
-        content.push({ type: 'image', data: visual.pngBase64, mimeType: 'image/png' });
-      }
+      const json = JSON.stringify(result, null, 2);
+      const content: ContentBlock[] = visual
+        ? presentVisual(visual, env, json)
+        : [{ type: 'text', text: json }];
       return { content };
     }
   );

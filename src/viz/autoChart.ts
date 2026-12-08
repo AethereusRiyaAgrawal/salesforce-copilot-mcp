@@ -88,8 +88,10 @@ export function autoChart(
   }
 
   const values = series.map(p => p.value);
+  const unit = /(amount|revenue|spend|pipeline|price|cost|sales|acv|arr)/i.test(valueKey) ? '$' : undefined;
   return {
     type,
+    unit,
     title: titleHint ?? `${pretty(valueKey)} by ${pretty(labelKey)}`,
     labelField: labelKey,
     valueField: valueKey,
@@ -106,7 +108,7 @@ export function autoChart(
 /** Markdown table of the charted series, so a text-only client still shows the data. */
 export function chartTable(d: ChartData): string {
   const head = `| ${pretty(d.labelField)} | ${pretty(d.valueField)} |\n|---|---:|`;
-  const body = d.series.map(p => `| ${p.label} | ${fmt(p.value)} |`).join('\n');
+  const body = d.series.map(p => `| ${p.label} | ${d.unit ?? ''}${fmt(p.value)} |`).join('\n');
   return `${head}\n${body}`;
 }
 

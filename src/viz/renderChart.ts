@@ -9,6 +9,8 @@ const INK = '#1F2937';
 const MUTED = '#6B7280';
 const GRID = '#E5E7EB';
 
+const money = (d: ChartData, n: number): string => `${d.unit ?? ''}${fmt(n)}`;
+
 function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
@@ -57,14 +59,14 @@ function verticalBars(d: ChartData): string {
   for (let i = 0; i <= 4; i++) {
     const y = top + ph - (ph * i) / 4;
     s += `<line x1="${left}" y1="${y}" x2="${W - right}" y2="${y}" stroke="${GRID}"/>`;
-    s += `<text x="${left - 8}" y="${y + 4}" font-size="12" fill="${MUTED}" text-anchor="end">${fmt((max * i) / 4)}</text>`;
+    s += `<text x="${left - 8}" y="${y + 4}" font-size="12" fill="${MUTED}" text-anchor="end">${money(d, (max * i) / 4)}</text>`;
   }
   d.series.forEach((p, i) => {
     const h = Math.max(0, (Math.max(p.value, 0) / max) * ph);
     const x = left + slot * i + (slot - bw) / 2;
     const y = top + ph - h;
     s += `<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="4" fill="${PALETTE[0]}"/>`;
-    s += `<text x="${x + bw / 2}" y="${y - 6}" font-size="12" font-weight="600" fill="${INK}" text-anchor="middle">${fmt(p.value)}</text>`;
+    s += `<text x="${x + bw / 2}" y="${y - 6}" font-size="12" font-weight="600" fill="${INK}" text-anchor="middle">${money(d, p.value)}</text>`;
     const cx = x + bw / 2, cy = top + ph + 16;
     const label = esc(clip(p.label, n > 8 ? 12 : 18));
     s += n > 6
@@ -93,7 +95,7 @@ function horizontalBars(d: ChartData): string {
     const y = top + slot * i + (slot - bh) / 2;
     s += `<text x="${left - 10}" y="${y + bh / 2 + 4}" font-size="13" fill="${INK}" text-anchor="end">${esc(clip(p.label, 28))}</text>`;
     s += `<rect x="${left}" y="${y}" width="${w}" height="${bh}" rx="4" fill="${PALETTE[0]}"/>`;
-    s += `<text x="${left + w + 8}" y="${y + bh / 2 + 4}" font-size="13" font-weight="600" fill="${INK}">${fmt(p.value)}</text>`;
+    s += `<text x="${left + w + 8}" y="${y + bh / 2 + 4}" font-size="13" font-weight="600" fill="${INK}">${money(d, p.value)}</text>`;
   });
   return s;
 }
@@ -109,7 +111,7 @@ function line(d: ChartData): string {
   for (let i = 0; i <= 4; i++) {
     const y = top + ph - (ph * i) / 4;
     s += `<line x1="${left}" y1="${y}" x2="${W - right}" y2="${y}" stroke="${GRID}"/>`;
-    s += `<text x="${left - 8}" y="${y + 4}" font-size="12" fill="${MUTED}" text-anchor="end">${fmt((max * i) / 4)}</text>`;
+    s += `<text x="${left - 8}" y="${y + 4}" font-size="12" fill="${MUTED}" text-anchor="end">${money(d, (max * i) / 4)}</text>`;
   }
   const pts = d.series.map((p, i) => `${xAt(i)},${yAt(p.value)}`).join(' ');
   const area = `${xAt(0)},${top + ph} ${pts} ${xAt(n - 1)},${top + ph}`;
@@ -119,7 +121,7 @@ function line(d: ChartData): string {
   d.series.forEach((p, i) => {
     s += `<circle cx="${xAt(i)}" cy="${yAt(p.value)}" r="4" fill="#fff" stroke="${PALETTE[0]}" stroke-width="2.5"/>`;
     if (i % every === 0) {
-      s += `<text x="${xAt(i)}" y="${yAt(p.value) - 10}" font-size="12" font-weight="600" fill="${INK}" text-anchor="middle">${fmt(p.value)}</text>`;
+      s += `<text x="${xAt(i)}" y="${yAt(p.value) - 10}" font-size="12" font-weight="600" fill="${INK}" text-anchor="middle">${money(d, p.value)}</text>`;
       const cy = top + ph + 20;
       s += `<text x="${xAt(i)}" y="${cy}" font-size="12" fill="${MUTED}" text-anchor="end" transform="rotate(-30 ${xAt(i)} ${cy})">${esc(clip(p.label, 12))}</text>`;
     }
@@ -149,14 +151,14 @@ function pie(d: ChartData): string {
     }
     a0 = a1;
   });
-  s += `<text x="${cx}" y="${cy - 2}" font-size="26" font-weight="700" fill="${INK}" text-anchor="middle">${fmt(total)}</text>`;
+  s += `<text x="${cx}" y="${cy - 2}" font-size="26" font-weight="700" fill="${INK}" text-anchor="middle">${money(d, total)}</text>`;
   s += `<text x="${cx}" y="${cy + 20}" font-size="13" fill="${MUTED}" text-anchor="middle">total</text>`;
   d.series.slice(0, 12).forEach((p, i) => {
     const y = 120 + i * 32;
     const pct = Math.round((Math.max(p.value, 0) / total) * 100);
     s += `<rect x="560" y="${y - 12}" width="16" height="16" rx="3" fill="${PALETTE[i % PALETTE.length]}"/>`;
     s += `<text x="586" y="${y + 1}" font-size="14" fill="${INK}">${esc(clip(p.label, 26))}</text>`;
-    s += `<text x="${W - 32}" y="${y + 1}" font-size="14" font-weight="600" fill="${INK}" text-anchor="end">${fmt(p.value)} (${pct}%)</text>`;
+    s += `<text x="${W - 32}" y="${y + 1}" font-size="14" font-weight="600" fill="${INK}" text-anchor="end">${money(d, p.value)} (${pct}%)</text>`;
   });
   return s;
 }
@@ -167,14 +169,17 @@ function funnel(d: ChartData): string {
   const slot = (H - top - bottom) / n;
   const bh = Math.min(52, slot * 0.84);
   const max = d.meta.max || 1;
-  const cx = W / 2;
-  const maxW = W - 64 - 240;
+  const labelCol = 230, rightCol = 110;
+  const maxW = W - labelCol - rightCol - 32;
+  const cx = labelCol + 16 + maxW / 2;
   let s = '';
   d.series.forEach((p, i) => {
     const w = Math.max(40, (Math.max(p.value, 0) / max) * maxW);
     const y = top + slot * i + (slot - bh) / 2;
     s += `<rect x="${cx - w / 2}" y="${y}" width="${w}" height="${bh}" rx="6" fill="${PALETTE[i % PALETTE.length]}" opacity="${1 - i * 0.04}"/>`;
-    s += `<text x="${cx}" y="${y + bh / 2 + 5}" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">${fmt(p.value)}</text>`;
+    s += w >= 96
+      ? `<text x="${cx}" y="${y + bh / 2 + 5}" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">${money(d, p.value)}</text>`
+      : `<text x="${cx + w / 2 + 8}" y="${y + bh / 2 + 5}" font-size="14" font-weight="700" fill="${INK}">${money(d, p.value)}</text>`;
     s += `<text x="32" y="${y + bh / 2 + 5}" font-size="14" fill="${INK}">${esc(clip(p.label, 24))}</text>`;
     if (p.secondary !== undefined) {
       s += `<text x="${W - 32}" y="${y + bh / 2 + 5}" font-size="13" fill="${MUTED}" text-anchor="end">${fmt(p.secondary)} deals</text>`;
@@ -184,7 +189,7 @@ function funnel(d: ChartData): string {
 }
 
 export function renderChartSvg(d: ChartData): string {
-  const subtitle = `${d.meta.count} item${d.meta.count === 1 ? '' : 's'} | total ${fmt(d.meta.total)}`;
+  const subtitle = `${d.meta.count} item${d.meta.count === 1 ? '' : 's'} | total ${money(d, d.meta.total)}`;
   let body: string;
   switch (d.type) {
     case 'line': body = line(d); break;
